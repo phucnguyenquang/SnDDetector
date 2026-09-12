@@ -34,6 +34,7 @@ namespace cAlgo.Indicators
         private ClosedSnapshotBuilder _snapshots;
         private DetectorEngine _detector;
         private ZoneRenderer _renderer;
+        private CTraderZoneChartSurface _chartSurface;
         private IList<ZoneCandidate> _cachedCandidates;
         private bool _sourceGenerationDirty = true;
         private bool _destroyed;
@@ -55,19 +56,25 @@ namespace cAlgo.Indicators
         [Parameter("Show labels", DefaultValue = true)]
         public bool ShowLabels { get; set; }
 
+        [Parameter("Show quality in labels", DefaultValue = false)]
+        public bool ShowQuality { get; set; }
+
+        [Parameter("Status at top", DefaultValue = false)]
+        public bool StatusAtTop { get; set; }
+
         [Parameter("Show structural bounds", DefaultValue = true)]
         public bool ShowStructuralBounds { get; set; }
 
-        [Parameter("Supply color", DefaultValue = "#CE4B4B")]
+        [Parameter("Supply color", DefaultValue = "#B49AFF")]
         public Color SupplyColor { get; set; }
 
-        [Parameter("Demand color", DefaultValue = "#46A169")]
+        [Parameter("Demand color", DefaultValue = "#58D6E7")]
         public Color DemandColor { get; set; }
 
         [Parameter("Border opacity (%)", DefaultValue = 100, MinValue = 0, MaxValue = 100)]
         public int BorderOpacity { get; set; }
 
-        [Parameter("Fill opacity (%)", DefaultValue = 18, MinValue = 0, MaxValue = 100)]
+        [Parameter("Fill opacity (%)", DefaultValue = 12, MinValue = 0, MaxValue = 100)]
         public int FillOpacity { get; set; }
 
         [Parameter("Projection horizon (hours)", DefaultValue = 24, MinValue = 1, MaxValue = 240)]
@@ -82,14 +89,16 @@ namespace cAlgo.Indicators
             _snapshots = new ClosedSnapshotBuilder(_source);
             _detector = new DetectorEngine();
             _instancePrefix = InstancePrefix + ":" + SymbolName + ":" + (InstanceTag ?? string.Empty) + ":" + _runtimeInstanceId;
+            _chartSurface = new CTraderZoneChartSurface(Chart, StatusAtTop);
             _renderer = new ZoneRenderer(
-                new CTraderZoneChartSurface(Chart, _instancePrefix + ":status"),
+                _chartSurface,
                 new ZoneRenderSettings
                 {
                     MaximumZones = Math.Min(8, Math.Max(1, MaximumZones)),
                     OutlineThickness = OutlineThickness,
                     LabelFontSize = LabelFontSize,
                     ShowLabels = ShowLabels,
+                    ShowQuality = ShowQuality,
                     ShowStructuralBounds = ShowStructuralBounds,
                     SupplyOutline = WithOpacity(SupplyColor, BorderOpacity),
                     SupplyEntryFill = WithOpacity(SupplyColor, FillOpacity),
@@ -186,6 +195,7 @@ namespace cAlgo.Indicators
 
         protected override void OnTimer()
         {
+            _chartSurface?.RefreshLabels();
             if (!_destroyed && Bars.Count > 0)
                 Calculate(Bars.Count - 1);
         }
@@ -199,6 +209,7 @@ namespace cAlgo.Indicators
                 _source.Unsubscribe(subscription.Frame, subscription.Opened, subscription.HistoryLoaded, subscription.Reloaded);
             _subscriptions.Clear();
             _renderer?.Clear();
+            _chartSurface?.Dispose();
             base.OnDestroy();
         }
 

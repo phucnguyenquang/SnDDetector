@@ -55,10 +55,10 @@ namespace SnDDetector.Tests.Rendering
 
             renderer.Render(new[] { highSupply, lowSupply }, Utc(12), "ready");
 
-            Assert.Contains(surface.Texts, text => text.Text.StartsWith("Supply 2 | H1 | Q 2.00", StringComparison.Ordinal));
-            Assert.Contains(surface.Texts, text => text.Text.StartsWith("Supply 1 | M30 | Q 3.00", StringComparison.Ordinal));
+            Assert.Contains(surface.Texts, text => text.Text.StartsWith("S2 · H1", StringComparison.Ordinal));
+            Assert.Contains(surface.Texts, text => text.Text.StartsWith("S1 · M30", StringComparison.Ordinal));
             renderer.Render(new[] { highSupply }, Utc(12), "ready");
-            Assert.Equal(3, surface.Removed.Count);
+            Assert.Equal(4, surface.Removed.Count);
         }
 
         [Fact]
@@ -69,7 +69,7 @@ namespace SnDDetector.Tests.Rendering
 
             renderer.Render(new[] { new ZoneRenderItem("only-entry", "demand", "M30", 100, 110, 103, 106, Utc(10), 1.25) }, Utc(12), "ready");
 
-            Assert.Single(surface.Rectangles);
+            Assert.Equal(2, surface.Rectangles.Count);
             Assert.True(surface.Rectangles[0].Filled);
             Assert.Empty(surface.Texts);
         }
@@ -85,11 +85,11 @@ namespace SnDDetector.Tests.Rendering
 
             renderer.Render(promoted, Utc(12), "ready");
 
-            // At most eight zones, with structure, entry and label per retained zone.
-            Assert.Equal(24, surface.ActiveNames.Count);
+            // At most eight zones, with structure, entry fill, entry edge and label per retained zone.
+            Assert.Equal(32, surface.ActiveNames.Count);
             renderer.Render(Array.Empty<ZoneRenderItem>(), Utc(12), "empty");
             Assert.Empty(surface.ActiveNames);
-            Assert.Equal(24, surface.Removed.Count);
+            Assert.Equal(32, surface.Removed.Count);
         }
 
         [Fact]
@@ -111,6 +111,41 @@ namespace SnDDetector.Tests.Rendering
             Assert.DoesNotContain(surface.Removed, name => name.StartsWith("instance-b:", StringComparison.Ordinal));
         }
 
+        [Fact]
+        public void BadgeLayout_SeparatesCrowdedLabelsAndKeepsThemWithinViewport()
+        {
+            var targets = new double[] { 3, 4, 5, 550, 551, 599 };
+            var positions = BadgeLayout.Arrange(targets, 600, 24);
+            Assert.True(positions[0] >= 20);
+            Assert.True(positions[^1] <= 544);
+            for (var i = 1; i < positions.Length; i++)
+                Assert.True(positions[i] - positions[i - 1] >= 24);
+            Assert.Equal(new double[] { 3, 4, 5, 550, 551, 599 }, targets);
+            Assert.Empty(BadgeLayout.Arrange(Array.Empty<double>(), 600, 24));
+        }
+
+        [Fact]
+        public void Render_SeparatesStructuralContextFromEntryAndKeepsQualityOptional()
+        {
+            var surface = new RecordingSurface();
+            var renderer = new ZoneRenderer(surface, new ZoneRenderSettings(), "test");
+            var zone = new ZoneRenderItem("zone", "supply", "H1", 100, 120, 105, 106, Utc(10), 1.51);
+            renderer.Render(new[] { zone }, Utc(12), "ready");
+            var structure = surface.Rectangles.Single(r => r.Name.EndsWith(":struct"));
+            var edge = surface.Rectangles.Single(r => r.Name.EndsWith(":edge"));
+            Assert.True(structure.Color.Alpha < edge.Color.Alpha);
+            Assert.Equal(100, structure.Low);
+            Assert.Equal(120, structure.High);
+            Assert.Equal(105, edge.Low);
+            Assert.Equal(106, edge.High);
+            Assert.Equal("S1 · H1", surface.Texts.Single().Text);
+            Assert.Equal(105.5, surface.Texts.Single().Price);
+            var details = new RecordingSurface();
+            new ZoneRenderer(details, new ZoneRenderSettings { ShowQuality = true }, "details")
+                .Render(new[] { zone }, Utc(12), "ready");
+            Assert.Equal("S1 · H1 · Quality 1.51", details.Texts.Single().Text);
+        }
+
         private static DateTime Utc(int hour) => new DateTime(2026, 9, 12, hour, 0, 0, DateTimeKind.Utc);
 
         private sealed class RecordingSurface : IZoneChartSurface
@@ -122,13 +157,13 @@ namespace SnDDetector.Tests.Rendering
 
             public void DrawRectangle(string name, DateTime fromUtc, double low, DateTime toUtc, double high, RenderColor color, int thickness, bool filled)
             {
-                Rectangles.Add(new RectangleCall(name, filled));
+                Rectangles.Add(new RectangleCall(name, filled, color, low, high));
                 ActiveNames.Add(name);
             }
 
             public void DrawText(string name, string text, DateTime timeUtc, double price, RenderColor color, int fontSize)
             {
-                Texts.Add(new TextCall(name, text));
+                Texts.Add(new TextCall(name, text, price));
                 ActiveNames.Add(name);
             }
 
@@ -142,14 +177,18 @@ namespace SnDDetector.Tests.Rendering
 
         private sealed class RectangleCall
         {
-            public RectangleCall(string name, bool filled) { Name = name; Filled = filled; }
+            public RectangleCall(string name, bool filled, RenderColor color, double low, double high) { Name = name; Filled = filled; Color = color; Low = low; High = high; }
+            public RenderColor Color { get; }
+            public double Low { get; }
+            public double High { get; }
             public string Name { get; }
             public bool Filled { get; }
         }
 
         private sealed class TextCall
         {
-            public TextCall(string name, string text) { Name = name; Text = text; }
+            public TextCall(string name, string text, double price) { Name = name; Text = text; Price = price; }
+            public double Price { get; }
             public string Name { get; }
             public string Text { get; }
         }

@@ -68,11 +68,12 @@ namespace SnDDetector.Rendering
         public int OutlineThickness { get; set; } = 1;
         public int LabelFontSize { get; set; } = 10;
         public bool ShowLabels { get; set; } = true;
+        public bool ShowQuality { get; set; }
         public bool ShowStructuralBounds { get; set; } = true;
-        public RenderColor SupplyOutline { get; set; } = new RenderColor(255, 206, 75, 75);
-        public RenderColor SupplyEntryFill { get; set; } = new RenderColor(48, 206, 75, 75);
-        public RenderColor DemandOutline { get; set; } = new RenderColor(255, 70, 161, 105);
-        public RenderColor DemandEntryFill { get; set; } = new RenderColor(48, 70, 161, 105);
+        public RenderColor SupplyOutline { get; set; } = new RenderColor(255, 180, 154, 255);
+        public RenderColor SupplyEntryFill { get; set; } = new RenderColor(31, 180, 154, 255);
+        public RenderColor DemandOutline { get; set; } = new RenderColor(255, 88, 214, 231);
+        public RenderColor DemandEntryFill { get; set; } = new RenderColor(31, 88, 214, 231);
     }
 
     /// <summary>
@@ -107,9 +108,11 @@ namespace SnDDetector.Rendering
                 var id = SafeId(item.FormationId);
                 var baseName = _prefix + ":zone:" + id;
                 var from = item.ConfirmedAtUtc <= rightEdge ? item.ConfirmedAtUtc : rightEdge;
-                var category = item.IsSupply ? "Supply" : "Demand";
+                var category = item.IsSupply ? "S" : "D";
                 var rank = ranks[item.FormationId];
-                var label = category + " " + rank + " | " + item.Timeframe + " | Q " + item.QualityScore.ToString("0.00", CultureInfo.InvariantCulture);
+                var label = category + rank + " · " + item.Timeframe;
+                if (_settings.ShowQuality)
+                    label += " · Quality " + item.QualityScore.ToString("0.00", CultureInfo.InvariantCulture);
                 var fingerprint = string.Join("|", from.Ticks, rightEdge.Ticks, item.StructuralLow.ToString("R", CultureInfo.InvariantCulture), item.StructuralHigh.ToString("R", CultureInfo.InvariantCulture), item.EntryLow.ToString("R", CultureInfo.InvariantCulture), item.EntryHigh.ToString("R", CultureInfo.InvariantCulture), label);
                 desired[id] = fingerprint;
                 if (_rendered.TryGetValue(id, out var previous) && previous == fingerprint)
@@ -118,10 +121,11 @@ namespace SnDDetector.Rendering
                 var outline = item.IsSupply ? _settings.SupplyOutline : _settings.DemandOutline;
                 var fill = item.IsSupply ? _settings.SupplyEntryFill : _settings.DemandEntryFill;
                 if (_settings.ShowStructuralBounds)
-                    _surface.DrawRectangle(baseName + ":struct", from, item.StructuralLow, rightEdge, item.StructuralHigh, outline, _settings.OutlineThickness, false);
+                    _surface.DrawRectangle(baseName + ":struct", from, item.StructuralLow, rightEdge, item.StructuralHigh, new RenderColor((byte)(outline.Alpha * 0.3), outline.Red, outline.Green, outline.Blue), 1, false);
                 _surface.DrawRectangle(baseName + ":entry", from, item.EntryLow, rightEdge, item.EntryHigh, fill, 1, true);
+                _surface.DrawRectangle(baseName + ":edge", from, item.EntryLow, rightEdge, item.EntryHigh, outline, _settings.OutlineThickness, false);
                 if (_settings.ShowLabels)
-                    _surface.DrawText(baseName + ":label", label, from, item.StructuralHigh, outline, _settings.LabelFontSize);
+                    _surface.DrawText(baseName + ":label", label, from, (item.EntryLow + item.EntryHigh) / 2, outline, _settings.LabelFontSize);
             }
 
             foreach (var obsolete in _rendered.Keys.Where(key => !desired.ContainsKey(key)).ToArray())
@@ -146,6 +150,7 @@ namespace SnDDetector.Rendering
             var baseName = _prefix + ":zone:" + id;
             _surface.Remove(baseName + ":struct");
             _surface.Remove(baseName + ":entry");
+            _surface.Remove(baseName + ":edge");
             _surface.Remove(baseName + ":label");
         }
 
@@ -173,6 +178,31 @@ namespace SnDDetector.Rendering
                 .TrimEnd('=')
                 .Replace('+', '-')
                 .Replace('/', '_');
+        }
+    }
+}
+
+namespace SnDDetector.Rendering
+{
+    public static class BadgeLayout
+    {
+        // Sorted screen coordinates; preserve order and leave room for the status panel.
+        public static double[] Arrange(double[] targets, double viewportHeight, double spacing)
+        {
+            var positions = new double[targets.Length];
+            var top = spacing / 2 + 44;
+            var bottom = viewportHeight - spacing / 2 - 44;
+            if (targets.Length > 1)
+                spacing = Math.Min(spacing, Math.Max(0, (bottom - top) / (targets.Length - 1)));
+            for (var i = 0; i < targets.Length; i++)
+                positions[i] = Math.Max(i == 0 ? top : positions[i - 1] + spacing, Math.Min(bottom, targets[i]));
+            if (positions.Length > 0 && positions[positions.Length - 1] > bottom)
+            {
+                positions[positions.Length - 1] = bottom;
+                for (var i = positions.Length - 2; i >= 0; i--)
+                    positions[i] = Math.Min(positions[i], positions[i + 1] - spacing);
+            }
+            return positions;
         }
     }
 }
