@@ -45,12 +45,12 @@ namespace SnDDetector.Integration
 
         public int RawCount(DetectorFrame frame) => _bars.TryGetValue(frame, out var bars) && bars != null ? bars.Count : 0;
 
-        public void Subscribe(DetectorFrame frame, Action changed, out Action<BarOpenedEventArgs> opened, out Action<BarsHistoryLoadedEventArgs> historyLoaded, out Action<BarsHistoryLoadedEventArgs> reloaded)
+        public void Subscribe(DetectorFrame frame, Action changed, Action recovered, out Action<BarOpenedEventArgs> opened, out Action<BarsHistoryLoadedEventArgs> historyLoaded, out Action<BarsHistoryLoadedEventArgs> reloaded)
         {
             var bars = _bars[frame];
             opened = _ => changed();
             historyLoaded = _ => changed();
-            reloaded = _ => changed();
+            reloaded = _ => recovered();
             bars.BarOpened += opened;
             bars.HistoryLoaded += historyLoaded;
             bars.Reloaded += reloaded;

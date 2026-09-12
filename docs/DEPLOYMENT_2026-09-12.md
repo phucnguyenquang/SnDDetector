@@ -1,4 +1,48 @@
-# Weekend closure fix — 2026-09-12
+# Audit fixes deployment — 2026-09-12
+
+## Changes
+
+- P2 history recovery: an explicit source reload rearms one coalesced retry for its timeframe, including unchanged or reduced bar counts. Pending requests remain protected; ordinary no-progress history callbacks do not reset the retry guard.
+- P3 ATR status: full and cached promotion results expose the closed M5 ATR used. The host distinguishes unavailable ATR from an ordinary zero-zone result using the same status formatter on both paths.
+- Detector selection, quality, lifecycle, closure rules, retained depths, AccessRights.None, and all pinned fixtures are preserved.
+
+## Automated verification
+
+Full Release suite: 39 passed, zero failures or skips. Five new cases cover same/lower-count history recovery, duplicate reload coalescing, pending requests and timeframe isolation, unavailable ATR on full/cached promotion with recovery, and a valid empty inventory. Existing oracle and weekend closure tests pass. Release build: zero warnings/errors. Formatting verification and Git diff checks pass.
+
+## Installed identity and backup
+
+Installed at `~/cAlgo/Sources/Indicators/SnDDetector.algo` at 2026-09-12 16:48:12 UTC (23:48:12 ICT). Source and installed SHA-256 matched before and after cTrader startup and chart verification.
+
+Package SHA-256:
+
+```text
+9cd262c5ef53f030ba4c76fe86b73a26dd155fd2acf673edb49845fd64882653
+```
+
+Release `SnDDetector.dll` SHA-256:
+
+```text
+800c2d29d98656e2d0007a3ccfa5af0415d958d90cef5e1eb8a69a6e4a11bf53
+```
+
+Previous package preserved at `~/cAlgo/Backups/SnDDetector/20260912T164812Z/SnDDetector.algo`, SHA-256 `8b856fb1af38884e7fba527f66c37d26a09d4358aaca93be2ba851b8eb39a9f7`. When rollback is requested, restore that exact backup to the installation path, compare hashes, then reload the indicator.
+
+## Chart evidence and limits
+
+Started FTMO Platform cTrader 5.9.142 after installation. The app reported a SnDDetector local/cloud version conflict; selected Local for this algorithm only. The existing XAUUSD M5 instance loaded with its settings preserved. The log displayed:
+
+```text
+12/09/2026 16:48:32.984 | Info | Indicator instance [SnDDetector, XAUUSD, m5] loaded.
+```
+
+At approximately 23:49 ICT, the chart displayed `SnDDetector: 8 promoted zone(s).` and visible zone labels including Supply 3 H1 Q1.12. This verifies startup and ordinary chart rendering using the installed package. No sibling project was edited or deployed.
+
+The market was closed. Live tick/close transitions, an actual reconnect/history outage, unavailable-ATR status on a live chart, and other chart families were not exercised. The corresponding recovery/status logic has deterministic test coverage; there is still no end-to-end automated cTrader host harness. Package install, chart load, and this limited visual check do not establish trading efficacy.
+
+---
+
+# Historical deployment: weekend closure fix — 2026-09-12
 
 ## Change and reproduced cause
 

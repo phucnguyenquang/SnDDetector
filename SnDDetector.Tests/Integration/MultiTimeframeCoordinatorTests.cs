@@ -122,6 +122,40 @@ namespace SnDDetector.Tests.Integration
             Assert.NotEqual(12345, after.M5[after.M5.Count - 1].Close);
         }
 
+        [Theory]
+        [InlineData(100)]
+        [InlineData(90)]
+        public void HistoryRecovery_AllowsOneRetryAtSameOrLowerCount(int recoveredCount)
+        {
+            var history = new BoundedHistoryRequests();
+            Assert.True(history.ShouldRequest(DetectorFrame.H4, 100, 181));
+            history.Complete(DetectorFrame.H4);
+            Assert.False(history.ShouldRequest(DetectorFrame.H4, recoveredCount, 181));
+            history.OnReloaded(DetectorFrame.H4);
+            history.OnReloaded(DetectorFrame.H4);
+            Assert.True(history.ShouldRequest(DetectorFrame.H4, recoveredCount, 181));
+            Assert.False(history.ShouldRequest(DetectorFrame.H4, recoveredCount, 181));
+            history.Complete(DetectorFrame.H4);
+            Assert.False(history.ShouldRequest(DetectorFrame.H4, recoveredCount, 181));
+        }
+
+        [Fact]
+        public void HistoryRecovery_PreservesPendingRequestAndOtherFrameExhaustion()
+        {
+            var history = new BoundedHistoryRequests();
+            Assert.True(history.ShouldRequest(DetectorFrame.H4, 100, 181));
+            Assert.True(history.ShouldRequest(DetectorFrame.H1, 100, 169));
+            history.Complete(DetectorFrame.H1);
+            history.OnReloaded(DetectorFrame.H4);
+            history.OnReloaded(DetectorFrame.H4);
+            Assert.False(history.ShouldRequest(DetectorFrame.H4, 100, 181));
+            Assert.False(history.ShouldRequest(DetectorFrame.H1, 100, 169));
+            history.Complete(DetectorFrame.H4);
+            Assert.True(history.ShouldRequest(DetectorFrame.H4, 100, 181));
+            history.Complete(DetectorFrame.H4);
+            Assert.False(history.ShouldRequest(DetectorFrame.H4, 100, 181));
+        }
+
         private static IReadOnlyList<RawCandle> Candles(int count)
         {
             var result = new List<RawCandle>();

@@ -159,10 +159,9 @@ namespace SnDDetector.Integration
         }
 
         /// <summary>
-        /// Promotion depends on bid and spread as well as closed bars. The current core only
-        /// exposes Evaluate, so a changed quote deliberately invalidates the cached projection.
-        /// Equal quote updates remain coalesced; a future core promotion-only API can remove the
-        /// full evaluation needed for changed quotes.
+        /// Promotion depends on bid and spread as well as closed bars. A changed quote
+        /// invalidates the cached projection; the host uses promotion-only reranking when
+        /// its formation inventory is current. Equal quote updates remain coalesced.
         /// </summary>
         public bool TryBegin(DateTime latestM5ClosedAtUtc, double bid, double spread)
         {
@@ -186,8 +185,8 @@ namespace SnDDetector.Integration
     }
 
     /// <summary>
-    /// Bounds async history requests: only one pending request per timeframe and never retries
-    /// without evidence that cTrader added bars.  This avoids an endless no-progress reload loop.
+    /// Bounds async history requests: only one pending request per timeframe and retries only after
+    /// added bars or an explicit source reload.  This avoids an endless no-progress reload loop.
     /// </summary>
     public sealed class BoundedHistoryRequests
     {
@@ -205,6 +204,10 @@ namespace SnDDetector.Integration
             _pending.Add(frame);
             return true;
         }
+
+        // Reset only the recovered frame. Pending requests remain pending; multiple reload
+        // notifications coalesce into one retry after that request completes.
+        public void OnReloaded(DetectorFrame frame) => _lastRequestedAtCount.Remove(frame);
 
         public void Complete(DetectorFrame frame) => _pending.Remove(frame);
     }

@@ -98,7 +98,7 @@ namespace SnDDetector.Core
             }
             if (m5Atr > 0.0)
                 promoted.Sort((a, b) => RankComparer.Instance.Compare(RankKey(a, bid, spread, m5Atr), RankKey(b, bid, spread, m5Atr)));
-            return new DetectionResult(inventory, promoted);
+            return new DetectionResult(inventory, promoted, m5Atr);
         }
 
         private static List<ZoneCandidate> Detect(IList<Candle> raw, string tf, double price)

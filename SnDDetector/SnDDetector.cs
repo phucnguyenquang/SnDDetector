@@ -100,7 +100,7 @@ namespace cAlgo.Indicators
 
             foreach (DetectorFrame frame in Enum.GetValues(typeof(DetectorFrame)))
             {
-                _source.Subscribe(frame, OnBarsChanged, out var opened, out var historyLoaded, out var reloaded);
+                _source.Subscribe(frame, OnBarsChanged, () => OnBarsReloaded(frame), out var opened, out var historyLoaded, out var reloaded);
                 _subscriptions.Add(new Subscription(frame, opened, historyLoaded, reloaded));
             }
             _scheduler.MarkDirty();
@@ -181,7 +181,7 @@ namespace cAlgo.Indicators
                 // Quote-only changes affect canonical promotion, not formation/lifecycle/H4 facts.
                 result = _detector.Promote(_cachedCandidates, snapshot.M5, snapshot.Bid, snapshot.Spread);
             }
-            _renderer.Render(CoreDetectorBridge.ToRenderItems(result.Promoted), rightEdge, "SnDDetector: " + result.Promoted.Count + " promoted zone(s).");
+            _renderer.Render(CoreDetectorBridge.ToRenderItems(result.Promoted), rightEdge, CoreDetectorBridge.StatusFor(result));
         }
 
         protected override void OnTimer()
@@ -200,6 +200,12 @@ namespace cAlgo.Indicators
             _subscriptions.Clear();
             _renderer?.Clear();
             base.OnDestroy();
+        }
+
+        private void OnBarsReloaded(DetectorFrame frame)
+        {
+            _historyRequests.OnReloaded(frame);
+            OnBarsChanged();
         }
 
         private void OnBarsChanged()
@@ -253,7 +259,7 @@ namespace cAlgo.Indicators
             var result = task.Result;
             _cachedCandidates = result.Candidates;
             _sourceGenerationDirty = false;
-            _renderer.Render(CoreDetectorBridge.ToRenderItems(result.Promoted), rightEdge, "SnDDetector: " + result.Promoted.Count + " promoted zone(s).");
+            _renderer.Render(CoreDetectorBridge.ToRenderItems(result.Promoted), rightEdge, CoreDetectorBridge.StatusFor(result));
 
             // Coalesced quote callbacks during the background pass are deliberately replayed
             // against the cached candidates using the cheap promotion-only path.

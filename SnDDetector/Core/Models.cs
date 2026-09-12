@@ -150,11 +150,15 @@ namespace SnDDetector.Core
 
     public sealed class DetectionResult
     {
-        public DetectionResult(IList<ZoneCandidate> candidates, IList<ZoneCandidate> promoted)
+        public DetectionResult(IList<ZoneCandidate> candidates, IList<ZoneCandidate> promoted, double currentM5Atr = 0)
         {
             Candidates = candidates;
             Promoted = promoted;
+            CurrentM5Atr = currentM5Atr;
         }
+
+        /// <summary>Closed M5 ATR used for this promotion pass; zero means unavailable.</summary>
+        public double CurrentM5Atr { get; private set; }
 
         /// <summary>Every deduplicated candidate, including inactive and non-promoted evidence.</summary>
         public IList<ZoneCandidate> Candidates { get; private set; }

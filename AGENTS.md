@@ -22,6 +22,8 @@
 - Preserve the deferred initial-series hydration and sequential bounded-history loading. cTrader can emit a dense per-row M5 callback burst during startup; capturing or rendering each partial generation can trip the host watchdog.
 - Use UTC internally. During active trading, use successor-bar evidence and exclude the forming terminal row. When the broker reports a closed session, admit a terminal row only after its nominal period has elapsed according to cTrader server UTC time. Never substitute workstation time or a hard-coded weekend schedule.
 - Retain H4 180, H1 168, M30 192, and M5 288 closed rows, requesting one extra raw row per timeframe for the active forming bar. Closure polling must invalidate changed source generations without rescanning unchanged input.
+- Source `Reloaded` events may rearm one coalesced history retry for that timeframe, including unchanged or lower counts. Preserve pending requests and never rearm retries from ordinary no-progress history callbacks.
+- Carry the actual closed M5 ATR in detection results; full and quote-only host paths must distinguish unavailable ATR from a valid empty promoted inventory.
 - Keep the separate weekend integration fixture under `SnDDetector.Tests/Fixtures/Integration/`; it verifies promotions and rejected competitors through the closure adapter without refreshing pinned core oracles.
 - Keep chart object names deterministic and owned by this indicator so refresh and cleanup cannot remove unrelated drawings.
 - Bound retained history and chart objects; do not perform a full-history rescan on every tick.
@@ -32,6 +34,7 @@
 - Compile: `dotnet build SnDDetector/SnDDetector.csproj -c Release -p:AlgoPublish=false`.
 - Pure detector changes: add and run focused deterministic tests, then run the full project test suite.
 - Closure/history changes: verify active forming-bar exclusion, closed-session period boundaries, exact retained depths, no-tick closure transitions, and the weekend dashboard regression.
+- History recovery changes: test same/lower-count recovery, duplicate reload coalescing, pending-request protection, and isolation between timeframes. ATR status changes: test full and cached promotion, recovery, and valid empty inventory.
 - Full automated suite: `dotnet test SnDDetector.Tests/SnDDetector.Tests.csproj -c Release`.
 - Formatting: `dotnet format SnDDetector/SnDDetector.csproj --verify-no-changes --no-restore` and `git diff --check`.
 - Rendering changes: compile, load the indicator in cTrader, and verify historical initialization plus live-bar updates on each supported timeframe.

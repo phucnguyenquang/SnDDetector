@@ -6,8 +6,17 @@ using SnDDetector.Rendering;
 
 namespace SnDDetector.Integration
 {
-    internal static class CoreDetectorBridge
+    public static class CoreDetectorBridge
     {
+        public static string StatusFor(DetectionResult result)
+        {
+            if (result == null)
+                throw new ArgumentNullException(nameof(result));
+            return result.CurrentM5Atr > 0
+                ? "SnDDetector: " + result.Promoted.Count + " promoted zone(s)."
+                : "SnDDetector: current closed M5 ATR unavailable; no zones promoted.";
+        }
+
         public static MarketSnapshot ToCoreSnapshot(ClosedMarketSnapshot snapshot, double bid, double spread)
         {
             if (snapshot == null)
