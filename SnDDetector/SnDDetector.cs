@@ -28,6 +28,7 @@ namespace cAlgo.Indicators
         private readonly List<Subscription> _subscriptions = new List<Subscription>();
         private readonly BoundedHistoryRequests _historyRequests = new BoundedHistoryRequests();
         private readonly RecomputeScheduler _scheduler = new RecomputeScheduler();
+        private readonly Dictionary<DetectorFrame, DateTime> _closedOpens = new Dictionary<DetectorFrame, DateTime>();
 
         private CTraderMultiTimeframeBarSource _source;
         private ClosedSnapshotBuilder _snapshots;
@@ -103,6 +104,7 @@ namespace cAlgo.Indicators
                 _subscriptions.Add(new Subscription(frame, opened, historyLoaded, reloaded));
             }
             _scheduler.MarkDirty();
+            Timer.Start(1);
 
             // Newly acquired cTrader series hydrate asynchronously and can emit hundreds of
             // per-row callbacks. Let that initial burst settle before deciding whether an
@@ -150,11 +152,15 @@ namespace cAlgo.Indicators
             if (_historyLoadInFlight)
                 return;
 
-            var latestM5 = LatestClosedOpen(DetectorFrame.M5);
+            // BarClosed waits for the next tick, including across weekends. Polling broker
+            // session evidence lets an elapsed terminal bar enter exactly one new generation.
+            var context = new BarClosureContext(Symbol.MarketHours.IsOpened(), DateTime.SpecifyKind(Server.TimeInUtc, DateTimeKind.Utc));
+            RefreshClosedGeneration(context);
+            var latestM5 = _closedOpens[DetectorFrame.M5];
             if (!_scheduler.TryBegin(latestM5, bid, spread))
                 return;
 
-            var closed = _snapshots.Capture();
+            var closed = _snapshots.Capture(context);
             var rightEdge = LatestRawOpen(DetectorFrame.M5, closed.LatestClosedAtUtc).AddHours(Math.Max(1, ProjectionHorizonHours));
             if (!_snapshots.HasUsableClosedData(closed, out var status))
             {
@@ -178,9 +184,16 @@ namespace cAlgo.Indicators
             _renderer.Render(CoreDetectorBridge.ToRenderItems(result.Promoted), rightEdge, "SnDDetector: " + result.Promoted.Count + " promoted zone(s).");
         }
 
+        protected override void OnTimer()
+        {
+            if (!_destroyed && Bars.Count > 0)
+                Calculate(Bars.Count - 1);
+        }
+
         protected override void OnDestroy()
         {
             _destroyed = true;
+            Timer.Stop();
             Interlocked.Increment(ref _sourceGeneration);
             foreach (var subscription in _subscriptions)
                 _source.Unsubscribe(subscription.Frame, subscription.Opened, subscription.HistoryLoaded, subscription.Reloaded);
@@ -284,10 +297,20 @@ namespace cAlgo.Indicators
             return true;
         }
 
-        private DateTime LatestClosedOpen(DetectorFrame frame)
+        private void RefreshClosedGeneration(BarClosureContext context)
         {
-            var raw = _source.GetLatest(frame, 2);
-            return raw.Count < 2 ? DateTime.MinValue : raw[raw.Count - 2].OpenTimeUtc;
+            var changed = false;
+            foreach (DetectorFrame frame in Enum.GetValues(typeof(DetectorFrame)))
+            {
+                var latest = _snapshots.LatestClosedOpen(frame, context);
+                if (!_closedOpens.TryGetValue(frame, out var previous) || previous != latest)
+                {
+                    _closedOpens[frame] = latest;
+                    changed = true;
+                }
+            }
+            if (changed)
+                OnBarsChanged();
         }
 
         private DateTime LatestRawOpen(DetectorFrame frame, DateTime fallbackUtc)

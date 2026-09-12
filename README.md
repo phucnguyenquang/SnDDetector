@@ -19,33 +19,48 @@ The indicator runs on any chart symbol and timeframe, but deliberately retains t
 - `SnDDetector/Rendering/` owns a bounded diff-based chart model. Per-instance prefixes isolate drawings and cleanup from other indicators and manual chart objects.
 - `SnDDetector/SnDDetector.cs` is the read-only host. Initial series hydration is allowed to settle before bounded history loading, preventing partial-history redraw storms during startup.
 
-H1 and M30 formations are rescanned only when their source generation changes. H4 quality and M5 ATR refresh from closed source bars; quote and spread changes use promotion-only reranking. The overlay begins rectangles at confirmation time and does not claim historical promotion state before that point.
+Bar-open, history/reload, and closed-row watermark changes invalidate the cached inventory. H4 quality and M5 ATR use closed source bars; quote and spread changes use promotion-only reranking. The overlay begins rectangles at confirmation time and does not claim historical promotion state before that point.
 
 ## Build and test
 
 ```bash
-dotnet test SnDDetector.Tests/SnDDetector.Tests.csproj
+dotnet test SnDDetector.Tests/SnDDetector.Tests.csproj -c Release
 dotnet build SnDDetector/SnDDetector.csproj -c Release -p:AlgoPublish=false
 dotnet format SnDDetector/SnDDetector.csproj --verify-no-changes --no-restore
 ```
 
 The package is written to `SnDDetector/bin/Release/net6.0/SnDDetector.algo`. `AlgoPublish=false` prevents automatic installation; compilation does not prove cTrader chart behavior.
 
-The current suite contains 28 xUnit cases: five complete dashboard replay oracles plus focused formation, lifecycle, malformed-row, timestamp, risk/collision/H4-boundary, history/coordinator, quote reranking, renderer ownership, object-cap, and multi-instance tests.
+The suite includes five pinned dashboard replay oracles, a separate Local MCP weekend integration fixture covering promotions and rejected competitors, and focused formation, lifecycle, malformed-row, timestamp, risk/collision/H4-boundary, history/coordinator, quote reranking, renderer ownership, object-cap, and multi-instance tests.
 
 ## Indicator parameters
 
 - `Maximum zones`: display cap from 1–8; the detector still preserves the complete candidate inventory.
+- `Outline thickness` and `Label font size`: chart border and text sizes.
 - `Show labels` and `Show structural bounds`: presentation-only visibility controls.
 - `Supply color`, `Demand color`, `Border opacity`, and `Fill opacity`: presentation-only styling.
 - `Projection horizon (hours)`: right-side rectangle extension, default 24 hours.
 - `Instance tag`: optional human label; runtime ownership is unique even when multiple instances use the same tag.
 
-The host reads the latest H4 180, H1 168, M30 192, and M5 288 raw bars and conservatively excludes each forming terminal bar. If the required closed history or M5 ATR is unavailable, it shows a non-actionable status instead of inventing zones.
+The host retains exactly H4 180, H1 168, M30 192, and M5 288 **closed** bars, matching the dashboard. It requests one extra raw row per timeframe to allow for an active forming bar. During trading, successor-bar evidence establishes closure and the terminal row stays excluded. During a broker-reported closed session, an elapsed terminal row is included using cTrader server UTC time; this avoids waiting for Monday's first tick to acknowledge Friday's final bar. Unknown closure context remains conservative. A one-second host timer checks closure watermarks; unchanged input does not rescan or redraw. Initial hydration and sequential bounded loading still precede evaluation.
+
+The 2026-09-12 weekend regression reproduces the prior Supply 3 Q1.10 / Demand 4 M30 Q1.05 selection when the final M5 bar is excluded, and matches the dashboard's Supply 3 Q1.12 / Demand 4 H1 Q1.29 when included. The pure detector and pinned oracle files are unchanged. If the required closed history or M5 ATR is unavailable, the host shows a non-actionable status instead of inventing zones.
+
+cTrader documents that Friday's last bar-close event waits for Monday's next tick: [bar events](https://help.ctrader.com/ctrader-algo/documentation/cbots/cbot-bar-events/). The closed-session fallback uses [MarketHours.IsOpened](https://help.ctrader.com/ctrader-algo/references/MarketData/Symbols/MarketHours/), not a workstation weekend heuristic.
+
+## Reading the overlay
+
+`Supply 3 | H1 | Q 1.12` means the third spatially numbered supply zone, formed on H1, with quality 1.12. Numbers indicate chart order, not quality rank. H1/M30 remain the formation timeframes regardless of the chart timeframe.
+
+**Q is the deterministic zone quality score, from 0 to 2**, rounded to two decimals. Its five components are departure strength/speed (up to 0.5), confirmed structure (0.4), compactness relative to formation ATR (up to 0.3), lifecycle freshness after retests/penetration/dwell (up to 0.6), and H4 wick confluence (0.2). Q ≥ 1.50 is classified as strong. Q is neither a win probability nor an entry signal.
+
+Promotion prioritizes structural-stop feasibility, bid inside the entry band, and distance buckets measured in half the current closed M5 ATR before comparing Q. A higher-Q candidate can therefore lose to a nearer candidate in a better distance bucket.
+
+The filled rectangle is the entry band; the optional outline is the original structural band used for lifecycle/invalidation. They can be identical, as with an FVG. Overlap suppression applies within each supply/demand side. Opposite sides can overlap: the weekend Demand 1 H1 FVG at 4342.42–4380.44 contains all four supply zones by the shared detector's rules. Turning off structural outlines does not narrow that entry band.
 
 ## Safety boundary
 
-`AccessRights.None` is mandatory. The indicator has no order, position, account, filesystem, or network capability. It does not emit alerts, triggers, scores, trade plans, or execution instructions.
+`AccessRights.None` is mandatory. The indicator has no order, position, account, filesystem, or network capability. It displays zone quality but does not emit an overall trade score, alerts, triggers, trade plans, or execution instructions.
 
 ## Oracle maintenance
 
@@ -62,4 +77,6 @@ Review the authority SHA, source hashes, and resulting detector changes before a
 
 Install only from a verified Release build. Back up any existing target, copy the exact `.algo` to `~/cAlgo/Sources/Indicators/SnDDetector.algo`, compare SHA-256 hashes, then reload and verify the indicator in cTrader. Package identity, installation, chart load, and visual behavior are separate evidence levels.
 
-The 2026-09-12 validation loaded two isolated XAUUSD M5 instances in FTMO Platform cTrader 5.9.142 and displayed the expected promoted-zone overlays. The final installed package remained responsive after initial history hydration. The market was inactive, so live tick/close transitions, reconnect behavior, non-time chart families, and live removal remain runtime checks rather than completed evidence.
+The earlier 2026-09-12 validation exercised two isolated XAUUSD M5 instances. After the weekend closure fix, the Release package was installed and reloaded in FTMO Platform cTrader 5.9.142 at approximately 23:07 ICT. The existing XAUUSD M5 chart displayed eight promoted zones, including Supply 3 H1 Q1.12 and Demand 4 H1 Q1.29, matching the dashboard regression. Indicator settings were preserved; the chart was zoomed out for label verification.
+
+All 34 automated tests, Release compilation, formatting verification, and diff checks passed. The market was inactive, so live tick/close transitions, reconnect behavior, and non-time chart families remain unverified for this build. See [deployment evidence](docs/DEPLOYMENT_2026-09-12.md) for package identity, backup, and verification limits.

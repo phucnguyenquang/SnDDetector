@@ -18,10 +18,10 @@ namespace SnDDetector.Tests.Integration
 
             var snapshot = new ClosedSnapshotBuilder(source).Capture();
 
-            Assert.Equal(179, snapshot.H4.Count);
-            Assert.Equal(167, snapshot.H1.Count);
-            Assert.Equal(191, snapshot.M30.Count);
-            Assert.Equal(287, snapshot.M5.Count);
+            Assert.Equal(180, snapshot.H4.Count);
+            Assert.Equal(168, snapshot.H1.Count);
+            Assert.Equal(192, snapshot.M30.Count);
+            Assert.Equal(288, snapshot.M5.Count);
             Assert.Equal(ClosedSnapshotBuilder.H4RawLimit, source.Requested[DetectorFrame.H4]);
             Assert.Equal(ClosedSnapshotBuilder.H1RawLimit, source.Requested[DetectorFrame.H1]);
             Assert.Equal(ClosedSnapshotBuilder.M30RawLimit, source.Requested[DetectorFrame.M30]);
@@ -109,14 +109,14 @@ namespace SnDDetector.Tests.Integration
             source.Set(DetectorFrame.H4, Candles(180));
             source.Set(DetectorFrame.H1, Candles(168));
             source.Set(DetectorFrame.M30, Candles(192));
-            source.Set(DetectorFrame.M5, CandlesWithTerminalClose(288, 999));
+            source.Set(DetectorFrame.M5, CandlesWithTerminalClose(289, 999));
             var builder = new ClosedSnapshotBuilder(source);
 
             var before = builder.Capture();
-            source.Set(DetectorFrame.M5, CandlesWithTerminalClose(288, 12345));
+            source.Set(DetectorFrame.M5, CandlesWithTerminalClose(289, 12345));
             var after = builder.Capture();
 
-            Assert.Equal(287, before.M5.Count);
+            Assert.Equal(288, before.M5.Count);
             Assert.Equal(before.M5[before.M5.Count - 1].Close, after.M5[after.M5.Count - 1].Close);
             Assert.NotEqual(999, before.M5[before.M5.Count - 1].Close);
             Assert.NotEqual(12345, after.M5[after.M5.Count - 1].Close);

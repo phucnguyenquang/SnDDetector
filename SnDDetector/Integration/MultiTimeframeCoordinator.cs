@@ -54,16 +54,37 @@ namespace SnDDetector.Integration
         private static DateTime Last(IReadOnlyList<RawCandle> candles) => candles != null && candles.Count > 0 ? candles[candles.Count - 1].OpenTimeUtc : DateTime.MinValue;
     }
 
+    /// <summary>Broker evidence captured once on the host thread, never a workstation clock.</summary>
+    public sealed class BarClosureContext
+    {
+        public BarClosureContext(bool marketOpen, DateTime serverTimeUtc)
+        {
+            MarketOpen = marketOpen;
+            ServerTimeUtc = serverTimeUtc;
+        }
+
+        public bool MarketOpen { get; }
+        public DateTime ServerTimeUtc { get; }
+
+        public bool TerminalClosed(DetectorFrame frame, RawCandle candle)
+        {
+            if (MarketOpen || ServerTimeUtc.Kind != DateTimeKind.Utc)
+                return false;
+            var minutes = frame == DetectorFrame.H4 ? 240 : frame == DetectorFrame.H1 ? 60 : frame == DetectorFrame.M30 ? 30 : 5;
+            return candle.OpenTimeUtc <= ServerTimeUtc.AddMinutes(-minutes);
+        }
+    }
+
     /// <summary>
-    /// Captures the fixed detector timeframes.  The final raw bar is always omitted because
-    /// cTrader exposes it while it is still forming.  It never synthesizes missing history.
+    /// Retains the dashboard's closed depths. Successor bars establish closure during trading;
+    /// closed-session evidence admits elapsed terminal bars without waiting for Monday's tick.
     /// </summary>
     public sealed class ClosedSnapshotBuilder
     {
-        public const int H4RawLimit = 180;
-        public const int H1RawLimit = 168;
-        public const int M30RawLimit = 192;
-        public const int M5RawLimit = 288;
+        public const int H4RawLimit = 181;
+        public const int H1RawLimit = 169;
+        public const int M30RawLimit = 193;
+        public const int M5RawLimit = 289;
 
         private readonly IMultiTimeframeBarSource _source;
 
@@ -72,20 +93,20 @@ namespace SnDDetector.Integration
             _source = source ?? throw new ArgumentNullException(nameof(source));
         }
 
-        public ClosedMarketSnapshot Capture()
+        public ClosedMarketSnapshot Capture(BarClosureContext context = null)
         {
             return new ClosedMarketSnapshot(
-                Closed(DetectorFrame.H4, H4RawLimit),
-                Closed(DetectorFrame.H1, H1RawLimit),
-                Closed(DetectorFrame.M30, M30RawLimit),
-                Closed(DetectorFrame.M5, M5RawLimit));
+                Closed(DetectorFrame.H4, H4RawLimit, context),
+                Closed(DetectorFrame.H1, H1RawLimit, context),
+                Closed(DetectorFrame.M30, M30RawLimit, context),
+                Closed(DetectorFrame.M5, M5RawLimit, context));
         }
 
         public bool HasUsableClosedData(ClosedMarketSnapshot snapshot, out string status)
         {
             // Fixed-window reconstruction is behavioral: a shorter source window can lose
             // older formations and lifecycle events while still looking superficially valid.
-            // Each raw limit includes cTrader's forming terminal bar, removed by Capture().
+            // Reserve one extra raw row for the forming terminal bar during trading.
             if (snapshot.H4.Count < H4RawLimit - 1 ||
                 snapshot.H1.Count < H1RawLimit - 1 ||
                 snapshot.M30.Count < M30RawLimit - 1 ||
@@ -99,12 +120,25 @@ namespace SnDDetector.Integration
             return true;
         }
 
-        private IReadOnlyList<RawCandle> Closed(DetectorFrame frame, int rawLimit)
+        public DateTime LatestClosedOpen(DetectorFrame frame, BarClosureContext context)
+        {
+            var raw = _source.GetLatest(frame, 2) ?? Array.Empty<RawCandle>();
+            var count = ClosedCount(frame, raw, context);
+            return count == 0 ? DateTime.MinValue : raw[count - 1].OpenTimeUtc;
+        }
+
+        private static int ClosedCount(DetectorFrame frame, IReadOnlyList<RawCandle> raw, BarClosureContext context)
+        {
+            if (raw.Count == 0)
+                return 0;
+            return context != null && context.TerminalClosed(frame, raw[raw.Count - 1]) ? raw.Count : raw.Count - 1;
+        }
+
+        private IReadOnlyList<RawCandle> Closed(DetectorFrame frame, int rawLimit, BarClosureContext context)
         {
             var raw = _source.GetLatest(frame, rawLimit) ?? Array.Empty<RawCandle>();
-            if (raw.Count <= 1)
-                return Array.Empty<RawCandle>();
-            return raw.Take(raw.Count - 1).ToArray();
+            var count = ClosedCount(frame, raw, context);
+            return raw.Take(count).Skip(Math.Max(0, count - (rawLimit - 1))).ToArray();
         }
     }
 
