@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>SnDDetector</AssemblyName>
+    <RootNamespace>cAlgo.Indicators</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Local builds validate compilation only; package publication is explicit. -->
+    <AlgoPublish>false</AlgoPublish>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Core/Models.cs" />
+    <Compile Include="Core/DetectorEngine.cs" />
+    <Compile Include="Integration/CTraderMarketDataAdapter.cs" />
+    <Compile Include="Integration/CoreDetectorBridge.cs" />
+    <Compile Include="Integration/MultiTimeframeCoordinator.cs" />
+    <Compile Include="Rendering/CTraderZoneChartSurface.cs" />
+    <Compile Include="Rendering/ZoneRenderer.cs" />
+    <Compile Include="SnDDetector.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="cTrader.Automate" Version="1.0.19" />
+  </ItemGroup>
+
+</Project>
