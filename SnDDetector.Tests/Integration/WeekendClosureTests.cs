@@ -75,9 +75,12 @@ namespace SnDDetector.Tests.Integration
             var scheduler = new RecomputeScheduler();
             var active = new BarClosureContext(true, open.AddMinutes(4));
             var weekend = new BarClosureContext(false, open.AddDays(1));
-            Assert.True(scheduler.TryBegin(builder.LatestClosedOpen(DetectorFrame.M5, active)));
-            Assert.True(scheduler.TryBegin(builder.LatestClosedOpen(DetectorFrame.M5, weekend)));
-            Assert.False(scheduler.TryBegin(builder.LatestClosedOpen(DetectorFrame.M5, weekend)));
+            Assert.True(scheduler.TryBegin(open));
+            Assert.NotEqual(builder.LatestClosedOpen(DetectorFrame.M5, active), builder.LatestClosedOpen(DetectorFrame.M5, weekend));
+            // The host explicitly rearms on a closed-session source transition, even without M1 ticks.
+            scheduler.MarkDirty();
+            Assert.True(scheduler.TryBegin(open));
+            Assert.False(scheduler.TryBegin(open));
             source.Rows[DetectorFrame.M5].Add(new RawCandle(open.AddDays(3), 101, 103, 100, 102));
             Assert.Equal(open, builder.LatestClosedOpen(DetectorFrame.M5, new BarClosureContext(true, open.AddDays(3))));
         }

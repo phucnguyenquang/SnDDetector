@@ -8,7 +8,7 @@ The C# detector is frozen against TRADING DASHBOARD commit `0d5a2860cc4f04665b9d
 - latest closed H4 wick confluence;
 - current closed M5 ATR, Bid, and spread-aware canonical promotion;
 - refined entry fills, structural outlines, spatial numbering, labels, and bounded chart ownership;
-- quote-only re-promotion without rescanning formations.
+- full detection and promotion at each new M1 opening, with stable zone selection between cycles.
 
 The indicator runs on any chart symbol and timeframe, but deliberately retains the source engine's XAU-tuned cent rounding and 3–18 price-unit structural-risk limits. Results on non-XAU symbols are not calibrated. Detector parity is not evidence of trading efficacy.
 
@@ -19,7 +19,9 @@ The indicator runs on any chart symbol and timeframe, but deliberately retains t
 - `SnDDetector/Rendering/` owns a bounded diff-based chart model. Per-instance prefixes isolate drawings and cleanup from other indicators and manual chart objects.
 - `SnDDetector/SnDDetector.cs` is the read-only host. Initial series hydration is allowed to settle before bounded history loading, preventing partial-history redraw storms during startup.
 
-Bar-open, history/reload, and closed-row watermark changes invalidate the cached inventory. H4 quality and M5 ATR use closed source bars; quote and spread changes use promotion-only reranking. The overlay begins rectangles at confirmation time and does not claim historical promotion state before that point.
+Each observed new M1 candle triggers a full analysis using current Bid/spread and the available closed H1/M30 formation evidence, H4 confluence, and M5 ATR. M1 is a scheduling series only; its forming OHLC never enters detection. There is no three-second delay. The trigger is independent of the chart timeframe. Tick changes do not re-promote, re-rank, or replace zones. The previous display remains visible while the next cycle runs; publication is atomic and obsolete source/minute results are discarded. Startup, history recovery, and closed-session closure transitions can also refresh the inventory. The timer observes M1 openings and closure evidence without inventing candles from workstation time.
+
+Zone lifecycle breaks remain source-timeframe closed-candle decisions, exactly as in the dashboard detector. Intrabar price crossings do not invalidate, flip, or replace formations. Native chart prices and viewport labels continue updating between cycles.
 
 ## Build and test
 
@@ -44,7 +46,7 @@ The suite includes five pinned dashboard replay oracles, a separate Local MCP we
 - `Projection horizon (hours)`: right-side rectangle extension, default 24 hours.
 - `Instance tag`: optional human label; runtime ownership is unique even when multiple instances use the same tag.
 
-The host retains exactly H4 180, H1 168, M30 192, and M5 288 **closed** bars, matching the dashboard. It requests one extra raw row per timeframe to allow for an active forming bar. During trading, successor-bar evidence establishes closure and the terminal row stays excluded. During a broker-reported closed session, an elapsed terminal row is included using cTrader server UTC time; this avoids waiting for Monday's first tick to acknowledge Friday's final bar. Unknown closure context remains conservative. A one-second host timer checks closure watermarks; unchanged market input does not rescan the detector; viewport changes can reposition labels. Initial hydration and sequential bounded loading still precede evaluation.
+The host retains exactly H4 180, H1 168, M30 192, and M5 288 **closed** bars, matching the dashboard. It requests one extra raw row per timeframe to allow for an active forming bar. During trading, successor-bar evidence establishes closure and the terminal row stays excluded. During a broker-reported closed session, an elapsed terminal row is included using cTrader server UTC time; this avoids waiting for Monday's first tick to acknowledge Friday's final bar. Unknown closure context remains conservative. A one-second host timer checks closure watermarks; unchanged M1 and closure watermarks do not rescan the detector; viewport changes can reposition labels. Initial hydration and sequential bounded loading still precede evaluation.
 
 The 2026-09-12 weekend regression reproduces the prior Supply 3 Q1.10 / Demand 4 M30 Q1.05 selection when the final M5 bar is excluded, and matches the dashboard's Supply 3 Q1.12 / Demand 4 H1 Q1.29 when included. The detection and promotion rules and pinned oracle files are unchanged.
 
@@ -84,6 +86,8 @@ Oracle refresh is an explicit compatibility operation, not a normal test step:
 Review the authority SHA, source hashes, and resulting detector changes before accepting refreshed fixtures. Never silently update fixtures to make a divergent port pass.
 
 ## Deployment
+
+The M1 scheduling change was installed on 2026-09-15 at 00:11 ICT. Both XAUUSD M5 and H1 instances automatically reloaded. See [M1 deployment evidence](docs/DEPLOYMENT_2026-09-15.md) for package hashes, rollback backup, and visual-verification limits. The evidence below describes the previous build.
 
 The final UI refresh was installed and visually verified on the existing XAUUSD M5 chart on 2026-09-13 at 00:14 ICT: eight transparent, right-aligned labels with no connector lines. Current instance settings were preserved (quality enabled, status at top, border 50%, fill 0%); these differ from the defaults. See [current deployment evidence](docs/DEPLOYMENT_2026-09-13.md) for exact package identity and backups.
 

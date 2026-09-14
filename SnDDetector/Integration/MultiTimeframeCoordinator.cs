@@ -142,44 +142,22 @@ namespace SnDDetector.Integration
         }
     }
 
-    /// <summary>Coalesces repeat Calculate/event notifications into one detector evaluation.</summary>
+    /// <summary>One full analysis per observed M1 opening; explicit recovery can retry.</summary>
     public sealed class RecomputeScheduler
     {
         private bool _dirty = true;
-        private DateTime _lastM5ClosedAtUtc = DateTime.MinValue;
-        private bool _hasQuoteContext;
-        private double _lastBid;
-        private double _lastSpread;
+        private DateTime _lastM1Open = DateTime.MinValue;
 
         public void MarkDirty() => _dirty = true;
 
-        public bool TryBegin(DateTime latestM5ClosedAtUtc)
+        public bool TryBegin(DateTime latestM1OpenUtc)
         {
-            return TryBegin(latestM5ClosedAtUtc, double.NaN, double.NaN);
-        }
-
-        /// <summary>
-        /// Promotion depends on bid and spread as well as closed bars. A changed quote
-        /// invalidates the cached projection; the host uses promotion-only reranking when
-        /// its formation inventory is current. Equal quote updates remain coalesced.
-        /// </summary>
-        public bool TryBegin(DateTime latestM5ClosedAtUtc, double bid, double spread)
-        {
-            if (latestM5ClosedAtUtc > _lastM5ClosedAtUtc)
-                _dirty = true;
-            if (!double.IsNaN(bid) && (!_hasQuoteContext || bid != _lastBid || spread != _lastSpread))
-                _dirty = true;
-            if (!_dirty)
+            if (latestM1OpenUtc == DateTime.MinValue)
                 return false;
-
+            if (!_dirty && latestM1OpenUtc <= _lastM1Open)
+                return false;
             _dirty = false;
-            _lastM5ClosedAtUtc = latestM5ClosedAtUtc;
-            if (!double.IsNaN(bid))
-            {
-                _hasQuoteContext = true;
-                _lastBid = bid;
-                _lastSpread = spread;
-            }
+            _lastM1Open = latestM1OpenUtc;
             return true;
         }
     }

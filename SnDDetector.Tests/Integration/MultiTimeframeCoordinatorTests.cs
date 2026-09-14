@@ -52,11 +52,12 @@ namespace SnDDetector.Tests.Integration
             var time = new DateTime(2026, 9, 12, 10, 0, 0, DateTimeKind.Utc);
             Assert.True(scheduler.TryBegin(time));
             Assert.False(scheduler.TryBegin(time));
-            Assert.True(scheduler.TryBegin(time, 4500.0, 0.2));
-            Assert.False(scheduler.TryBegin(time, 4500.0, 0.2));
-            Assert.True(scheduler.TryBegin(time, 4500.1, 0.2));
+            // Repeated ticks cannot advance the M1 opening watermark.
+            for (var tick = 0; tick < 1000; tick++)
+                Assert.False(scheduler.TryBegin(time));
+            Assert.True(scheduler.TryBegin(time.AddMinutes(1)));
             scheduler.MarkDirty();
-            Assert.True(scheduler.TryBegin(time));
+            Assert.True(scheduler.TryBegin(time.AddMinutes(1)));
 
             var history = new BoundedHistoryRequests();
             Assert.True(history.ShouldRequest(DetectorFrame.H1, 20, 168));
@@ -67,22 +68,21 @@ namespace SnDDetector.Tests.Integration
         }
 
         [Fact]
-        public void Scheduler_CoalescesMixedCallbacksAndInvalidatesOnSpreadOnlyChange()
+        public void Scheduler_UsesObservedM1AndCoalescesRecoveryWithoutCatchupStorms()
         {
             var scheduler = new RecomputeScheduler();
-            var closedM5 = new DateTime(2026, 9, 12, 10, 0, 0, DateTimeKind.Utc);
-
-            // Initial calculation plus duplicate BarOpened, Reloaded and HistoryLoaded events.
-            Assert.True(scheduler.TryBegin(closedM5, 4500.0, 0.2));
+            var minute = new DateTime(2026, 9, 12, 10, 0, 0, DateTimeKind.Utc);
+            Assert.False(scheduler.TryBegin(DateTime.MinValue));
+            Assert.True(scheduler.TryBegin(minute));
+            Assert.False(scheduler.TryBegin(minute.AddMinutes(-1)));
             scheduler.MarkDirty();
             scheduler.MarkDirty();
-            scheduler.MarkDirty();
-            Assert.True(scheduler.TryBegin(closedM5, 4500.0, 0.2));
-            Assert.False(scheduler.TryBegin(closedM5, 4500.0, 0.2));
-
-            // Promotion ranking uses spread even when bid is unchanged.
-            Assert.True(scheduler.TryBegin(closedM5, 4500.0, 0.3));
-            Assert.False(scheduler.TryBegin(closedM5, 4500.0, 0.3));
+            Assert.True(scheduler.TryBegin(minute));
+            Assert.False(scheduler.TryBegin(minute));
+            // A delayed callback evaluates only the latest available minute.
+            Assert.True(scheduler.TryBegin(minute.AddMinutes(7)));
+            Assert.False(scheduler.TryBegin(minute.AddMinutes(7)));
+            Assert.True(scheduler.TryBegin(minute.AddDays(3)));
         }
 
         [Fact]

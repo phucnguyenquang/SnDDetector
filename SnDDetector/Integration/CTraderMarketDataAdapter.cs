@@ -8,6 +8,12 @@ namespace SnDDetector.Integration
     internal sealed class CTraderMultiTimeframeBarSource : IMultiTimeframeBarSource
     {
         private readonly Dictionary<DetectorFrame, Bars> _bars;
+        private readonly Bars _m1;
+
+        public DateTime LatestM1Open => _m1.Count > 0 ? ToUtc(_m1.OpenTimes[_m1.Count - 1]) : DateTime.MinValue;
+
+        public void SubscribeMinute(Action<BarOpenedEventArgs> opened) => _m1.BarOpened += opened;
+        public void UnsubscribeMinute(Action<BarOpenedEventArgs> opened) => _m1.BarOpened -= opened;
 
         public CTraderMultiTimeframeBarSource(MarketData marketData, string symbolName)
         {
@@ -16,6 +22,7 @@ namespace SnDDetector.Integration
             if (string.IsNullOrWhiteSpace(symbolName))
                 throw new ArgumentException("A chart symbol is required.", nameof(symbolName));
 
+            _m1 = marketData.GetBars(TimeFrame.Minute, symbolName);
             _bars = new Dictionary<DetectorFrame, Bars>();
             _bars.Add(DetectorFrame.H4, marketData.GetBars(TimeFrame.Hour4, symbolName));
             _bars.Add(DetectorFrame.H1, marketData.GetBars(TimeFrame.Hour, symbolName));

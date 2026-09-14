@@ -35,8 +35,7 @@ namespace cAlgo.Indicators
         private DetectorEngine _detector;
         private ZoneRenderer _renderer;
         private CTraderZoneChartSurface _chartSurface;
-        private IList<ZoneCandidate> _cachedCandidates;
-        private bool _sourceGenerationDirty = true;
+        private DetectionResult _lastResult;
         private bool _destroyed;
         private bool _historyHydrationReady;
         private bool _historyLoadInFlight;
@@ -112,6 +111,7 @@ namespace cAlgo.Indicators
                 _source.Subscribe(frame, OnBarsChanged, () => OnBarsReloaded(frame), out var opened, out var historyLoaded, out var reloaded);
                 _subscriptions.Add(new Subscription(frame, opened, historyLoaded, reloaded));
             }
+            _source.SubscribeMinute(OnMinuteOpened);
             _scheduler.MarkDirty();
             Timer.Start(1);
 
@@ -165,32 +165,28 @@ namespace cAlgo.Indicators
             // session evidence lets an elapsed terminal bar enter exactly one new generation.
             var context = new BarClosureContext(Symbol.MarketHours.IsOpened(), DateTime.SpecifyKind(Server.TimeInUtc, DateTimeKind.Utc));
             RefreshClosedGeneration(context);
-            var latestM5 = _closedOpens[DetectorFrame.M5];
-            if (!_scheduler.TryBegin(latestM5, bid, spread))
+            if (Volatile.Read(ref _evaluationInFlight) != 0)
+                return;
+            if (!_scheduler.TryBegin(_source.LatestM1Open))
                 return;
 
             var closed = _snapshots.Capture(context);
             var rightEdge = LatestRawOpen(DetectorFrame.M5, closed.LatestClosedAtUtc).AddHours(Math.Max(1, ProjectionHorizonHours));
             if (!_snapshots.HasUsableClosedData(closed, out var status))
             {
-                _cachedCandidates = null;
+                _lastResult = null;
                 _renderer.Render(Array.Empty<ZoneRenderItem>(), rightEdge, status);
                 return;
             }
 
             var snapshot = CoreDetectorBridge.ToCoreSnapshot(closed, bid, spread);
-            DetectionResult result;
-            if (_sourceGenerationDirty || _cachedCandidates == null)
-            {
-                StartFullEvaluation(snapshot, rightEdge);
-                return;
-            }
-            else
-            {
-                // Quote-only changes affect canonical promotion, not formation/lifecycle/H4 facts.
-                result = _detector.Promote(_cachedCandidates, snapshot.M5, snapshot.Bid, snapshot.Spread);
-            }
-            _renderer.Render(CoreDetectorBridge.ToRenderItems(result.Promoted), rightEdge, CoreDetectorBridge.StatusFor(result));
+            StartFullEvaluation(snapshot, rightEdge);
+        }
+
+        private void OnMinuteOpened(BarOpenedEventArgs args)
+        {
+            if (!_destroyed && Bars.Count > 0)
+                Calculate(Bars.Count - 1);
         }
 
         protected override void OnTimer()
@@ -204,6 +200,7 @@ namespace cAlgo.Indicators
         {
             _destroyed = true;
             Timer.Stop();
+            _source?.UnsubscribeMinute(OnMinuteOpened);
             Interlocked.Increment(ref _sourceGeneration);
             foreach (var subscription in _subscriptions)
                 _source.Unsubscribe(subscription.Frame, subscription.Opened, subscription.HistoryLoaded, subscription.Reloaded);
@@ -216,14 +213,13 @@ namespace cAlgo.Indicators
         private void OnBarsReloaded(DetectorFrame frame)
         {
             _historyRequests.OnReloaded(frame);
+            _scheduler.MarkDirty();
             OnBarsChanged();
         }
 
         private void OnBarsChanged()
         {
-            _sourceGenerationDirty = true;
             Interlocked.Increment(ref _sourceGeneration);
-            _scheduler.MarkDirty();
         }
 
         private void StartFullEvaluation(MarketSnapshot snapshot, DateTime rightEdge)
@@ -237,15 +233,17 @@ namespace cAlgo.Indicators
             }
 
             var generation = Volatile.Read(ref _sourceGeneration);
-            _renderer.Render(Array.Empty<ZoneRenderItem>(), rightEdge, "SnDDetector: calculating zones...");
+            var minuteOpen = _source.LatestM1Open;
+            if (_lastResult == null)
+                _renderer.Render(Array.Empty<ZoneRenderItem>(), rightEdge, "SnDDetector: calculating zones...");
 
             Task.Run(() => _detector.Evaluate(snapshot)).ContinueWith(task =>
             {
-                BeginInvokeOnMainThread(() => CompleteFullEvaluation(task, generation, rightEdge));
+                BeginInvokeOnMainThread(() => CompleteFullEvaluation(task, generation, minuteOpen, rightEdge));
             }, TaskScheduler.Default);
         }
 
-        private void CompleteFullEvaluation(Task<DetectionResult> task, int generation, DateTime rightEdge)
+        private void CompleteFullEvaluation(Task<DetectionResult> task, int generation, DateTime minuteOpen, DateTime rightEdge)
         {
             Interlocked.Exchange(ref _evaluationInFlight, 0);
             if (_destroyed)
@@ -259,7 +257,7 @@ namespace cAlgo.Indicators
                 return;
             }
 
-            if (generation != Volatile.Read(ref _sourceGeneration))
+            if (generation != Volatile.Read(ref _sourceGeneration) || minuteOpen != _source.LatestM1Open)
             {
                 // Never publish a result assembled from an obsolete mixed-timeframe snapshot.
                 _scheduler.MarkDirty();
@@ -268,12 +266,11 @@ namespace cAlgo.Indicators
             }
 
             var result = task.Result;
-            _cachedCandidates = result.Candidates;
-            _sourceGenerationDirty = false;
+            _lastResult = result;
             _renderer.Render(CoreDetectorBridge.ToRenderItems(result.Promoted), rightEdge, CoreDetectorBridge.StatusFor(result));
 
-            // Coalesced quote callbacks during the background pass are deliberately replayed
-            // against the cached candidates using the cheap promotion-only path.
+            // Catch a new M1 opening that arrived while the previous cycle was evaluating.
+            // Quotes within the same minute never change the published selection.
             Calculate(Bars.Count - 1);
         }
 
@@ -303,7 +300,6 @@ namespace cAlgo.Indicators
 
                     _historyRequests.Complete(frame);
                     _historyLoadInFlight = false;
-                    _sourceGenerationDirty = true;
                     Interlocked.Increment(ref _sourceGeneration);
                     _scheduler.MarkDirty();
                     RequestBoundedHistory();
@@ -327,7 +323,11 @@ namespace cAlgo.Indicators
                 }
             }
             if (changed)
+            {
                 OnBarsChanged();
+                if (!context.MarketOpen)
+                    _scheduler.MarkDirty();
+            }
         }
 
         private DateTime LatestRawOpen(DetectorFrame frame, DateTime fallbackUtc)
