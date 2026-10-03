@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace SnDDetector.Core
 {
@@ -341,6 +343,16 @@ namespace SnDDetector.Core
             var atr = AtrAt(c, formed); if (atr <= 0) return null;
             var entryLow = structuralLow; var entryHigh = structuralHigh; EntryBand(ref entryLow, ref entryHigh, direction, kind, tf, atr);
             var confirmedAt = CloseAt(c[confirmed], tf); var origin = c[formed].OpenTimeUtc;
+            var evidenceTimes = timestamps ?? new[] { origin, confirmedAt };
+            var identity = FormationId(tf, kind, origin, confirmedAt, structuralLow, structuralHigh, direction);
+            if (kind == "reaction-cluster" || kind == "swing-cluster")
+            {
+                // Distinct defense groups must not share evidence when entry caps match.
+                var provenance = string.Join("|", evidenceTimes.Select(EvidenceIso));
+                using var hash = SHA256.Create();
+                identity += "|evidence|" + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(provenance)))
+                    .Replace("-", "").ToLowerInvariant();
+            }
             return new ZoneCandidate
             {
                 Type = direction == "bullish" ? "demand" : "supply",
@@ -363,7 +375,7 @@ namespace SnDDetector.Core
                 Actionable = true,
                 ReferenceRole = null,
                 DetectorVersion = DetectorVersion,
-                FormationId = FormationId(tf, kind, origin, confirmedAt, entryLow, entryHigh, direction),
+                FormationId = identity,
                 OriginAtUtc = origin,
                 DisplacementAtUtc = origin,
                 ConfirmedAtUtc = confirmedAt,
@@ -392,7 +404,7 @@ namespace SnDDetector.Core
                 SourceDirection = direction,
                 EvidenceCode = evidence,
                 EvidenceLevels = new[] { entryLow, entryHigh },
-                EvidenceTimestampsUtc = timestamps ?? new[] { origin, confirmedAt },
+                EvidenceTimestampsUtc = evidenceTimes,
                 PivotCount = pivots,
                 ExecutionTier = DetectorVersion,
                 QualificationPath = kind + "|ordinal-closed|" + (structure ? "structural-break" : kind == "fvg" ? "fresh-formation" : "departure-0.50-atr"),
@@ -480,6 +492,14 @@ namespace SnDDetector.Core
         private static double BodyRatio(Candle x) { return Math.Abs(x.Close - x.Open) / (x.High - x.Low); }
         private static DateTime CloseAt(Candle x, string tf) { return x.OpenTimeUtc.AddSeconds(tf == "H4" ? 14400 : tf == "H1" ? 3600 : tf == "M30" ? 1800 : 300); }
         private static string FormationId(string tf, string kind, DateTime origin, DateTime confirmed, double low, double high, string direction) { return DetectorVersion + "|" + tf + "|" + kind + "|" + Iso(origin) + "|" + Iso(confirmed) + "|" + low.ToString("F2", CultureInfo.InvariantCulture) + "|" + high.ToString("F2", CultureInfo.InvariantCulture) + "|" + direction; }
+        private static string EvidenceIso(DateTime time)
+        {
+            var utc = time.Kind == DateTimeKind.Utc ? time : time.ToUniversalTime();
+            // datetime.isoformat() preserves six digits whenever microseconds exist.
+            var format = utc.Ticks % TimeSpan.TicksPerSecond == 0
+                ? "yyyy-MM-ddTHH:mm:ss" : "yyyy-MM-ddTHH:mm:ss.ffffff";
+            return utc.ToString(format, CultureInfo.InvariantCulture) + "+00:00";
+        }
         private static string Iso(DateTime time)
         {
             var u = time.Kind == DateTimeKind.Utc ? time : time.ToUniversalTime();

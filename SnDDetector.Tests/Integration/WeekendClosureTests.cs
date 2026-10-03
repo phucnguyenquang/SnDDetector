@@ -15,7 +15,7 @@ namespace SnDDetector.Tests.Integration
         [Fact]
         public void WeekendSnapshotMatchesDashboardPromotionsAndRejectedCompetitors()
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Integration", "weekend-20260912.json")));
+            using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CorrectedIntegration", "weekend-20260912.json")));
             var root = document.RootElement;
             var source = new Source();
             foreach (DetectorFrame frame in Enum.GetValues(typeof(DetectorFrame)))

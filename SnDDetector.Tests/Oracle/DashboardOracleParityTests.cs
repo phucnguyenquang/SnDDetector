@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 using SnDDetector.Core;
 using Xunit;
@@ -25,11 +26,19 @@ namespace SnDDetector.Tests.Oracle
         public void CompleteInventoryMatchesUtcCanonicalDashboardOracle(string name)
         {
             using var document = JsonDocument.Parse(
-                File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Oracles", name + ".json")));
+                File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "CorrectedOracles", name + ".json")));
             var root = document.RootElement;
-            Assert.Equal("0d5a2860cc4f04665b9dd87ad05edf18192a43b1", root.GetProperty("authority").GetProperty("commit").GetString());
+            Assert.Equal("structural-provenance-identity-2026-10-03", root.GetProperty("authority").GetProperty("compatibility").GetString());
+            Assert.True(root.GetProperty("authority").GetProperty("working_tree_authority").GetBoolean());
 
+            Assert.Equal("dc7d8d07a205045e06b6c208599282fd192c2b5140b278ba2ab98a620c51cac9", root.GetProperty("authority").GetProperty("files")
+                .GetProperty("xau_analys/core/zones/chat_v68_terminal_v3.py").GetString());
             var input = root.GetProperty("input");
+            var originalPath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Oracles", name + ".json");
+            Assert.Equal(root.GetProperty("authority").GetProperty("input_oracle_sha256").GetString(),
+                Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(originalPath))).ToLowerInvariant());
+            using var original = JsonDocument.Parse(File.ReadAllText(originalPath));
+            Assert.Equal(original.RootElement.GetProperty("input").GetRawText(), input.GetRawText());
             var frames = input.GetProperty("frames");
             var snapshot = new MarketSnapshot(
                 Candles(frames.GetProperty("H4")),

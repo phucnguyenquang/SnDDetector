@@ -326,7 +326,7 @@ namespace SnDDetector.Tests.Core
         }
 
         private static Candle Bar(DateTime time, double open, double high, double low, double close, bool closed) { return new Candle(time, open, high, low, close, closed); }
-        private static string OraclePath(string name) { return Path.Combine(AppContext.BaseDirectory, "Fixtures", "Oracles", name); }
+        private static string OraclePath(string name) { return Path.Combine(AppContext.BaseDirectory, "Fixtures", "CorrectedOracles", name); }
         private static DateTime Stamp(JsonElement e, string property) { return e.GetProperty(property).GetDateTime().ToUniversalTime(); }
         private static DateTime? NullableStamp(JsonElement e, string property) { var x = e.GetProperty(property); return x.ValueKind == JsonValueKind.Null ? (DateTime?)null : x.GetDateTime().ToUniversalTime(); }
         private static string NullableString(JsonElement e, string property) { var x = e.GetProperty(property); return x.ValueKind == JsonValueKind.Null ? null : x.GetString(); }

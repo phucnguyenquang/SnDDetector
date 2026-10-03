@@ -2,7 +2,7 @@
 
 `SnDDetector` is a read-only cTrader overlay that displays the current promoted supply and demand inventory from the deterministic `chat-v6.8-terminal-v3` pipeline.
 
-The C# detector is frozen against TRADING DASHBOARD commit `0d5a2860cc4f04665b9dd87ad05edf18192a43b1`. Five UTC-canonical replay oracles cover the complete candidate inventory as well as the eight promoted zones. The implementation includes:
+The C# detector follows the dashboard v3 authority, including the explicit 2026-10-03 structural/provenance identity repair. Five corrected, source-hash-pinned UTC oracles cover the complete candidate inventory and ordered promotions. Original oracles remain preserved at dashboard commit `0d5a2860cc4f04665b9dd87ad05edf18192a43b1`; see [current compatibility evidence](docs/CORRECTNESS_2026-10-03.md). The implementation includes:
 
 - H1/M30 formation detection and source-timeframe lifecycle reconstruction;
 - latest closed H4 wick confluence;
@@ -33,7 +33,7 @@ dotnet format SnDDetector/SnDDetector.csproj --verify-no-changes --no-restore
 
 The package is written to `SnDDetector/bin/Release/net6.0/SnDDetector.algo`. `AlgoPublish=false` prevents automatic installation; compilation does not prove cTrader chart behavior.
 
-The suite includes five pinned dashboard replay oracles, a separate Local MCP weekend integration fixture covering promotions and rejected competitors, and focused formation, lifecycle, malformed-row, timestamp, risk/collision/H4-boundary, history/coordinator, quote reranking, renderer ownership, object-cap, and multi-instance tests.
+The suite includes five corrected, source-hash-pinned dashboard parity oracles (with original inputs preserved), a separate Local MCP weekend integration fixture covering promotions and rejected competitors, and focused formation, lifecycle, malformed-row, timestamp, risk/collision/H4-boundary, history/coordinator, quote reranking, renderer ownership, object-cap, and multi-instance tests.
 
 ## Indicator parameters
 
@@ -48,7 +48,7 @@ The suite includes five pinned dashboard replay oracles, a separate Local MCP we
 
 The host retains exactly H4 180, H1 168, M30 192, and M5 288 **closed** bars, matching the dashboard. It requests one extra raw row per timeframe to allow for an active forming bar. During trading, successor-bar evidence establishes closure and the terminal row stays excluded. During a broker-reported closed session, an elapsed terminal row is included using cTrader server UTC time; this avoids waiting for Monday's first tick to acknowledge Friday's final bar. Unknown closure context remains conservative. A one-second host timer checks closure watermarks; unchanged M1 and closure watermarks do not rescan the detector; viewport changes can reposition labels. Initial hydration and sequential bounded loading still precede evaluation.
 
-The 2026-09-12 weekend regression reproduces the prior Supply 3 Q1.10 / Demand 4 M30 Q1.05 selection when the final M5 bar is excluded, and matches the dashboard's Supply 3 Q1.12 / Demand 4 H1 Q1.29 when included. The detection and promotion rules and pinned oracle files are unchanged.
+The 2026-09-12 weekend regression reproduces the prior Supply 3 Q1.10 / Demand 4 M30 Q1.05 selection when the final M5 bar is excluded, and matches the dashboard's Supply 3 Q1.12 / Demand 4 H1 Q1.29 when included. The closure and promotion rules remain unchanged. The 2026-10-03 identity compatibility repair uses separate corrected fixtures while preserving the original files.
 
 An explicit source reload permits one coalesced history retry for that timeframe, including when its bar count is unchanged or lower; ordinary no-progress callbacks do not rearm retries. If the required closed history or M5 ATR is unavailable, the host shows a non-actionable status instead of inventing zones.
 
@@ -80,18 +80,29 @@ Oracle refresh is an explicit compatibility operation, not a normal test step:
 
 ```bash
 "../../../TRADING DASHBOARD/.venv/bin/python" tools/export_dashboard_oracles.py \
-  --dashboard-root "../../../TRADING DASHBOARD"
+  --dashboard-root "../../../TRADING DASHBOARD" \
+  --input-oracles SnDDetector.Tests/Fixtures/Oracles \
+  --output SnDDetector.Tests/Fixtures/CorrectedOracles
+
+"../../../TRADING DASHBOARD/.venv/bin/python" tools/export_dashboard_oracles.py \
+  --dashboard-root "../../../TRADING DASHBOARD" \
+  --weekend-input SnDDetector.Tests/Fixtures/Integration/weekend-20260912.json \
+  --output SnDDetector.Tests/Fixtures/CorrectedIntegration
 ```
+
+The explicit 2026-10-03 compatibility repair binds original structural bounds and frozen defense provenance to formation identities. Original fixtures remain unchanged; active corrected fixtures reuse their exact inputs and record source hashes from the repaired dashboard working tree at export time. Its base commit alone does not identify that captured repair; the published authority is documented separately. See [correctness repair](docs/CORRECTNESS_2026-10-03.md).
 
 Review the authority SHA, source hashes, and resulting detector changes before accepting refreshed fixtures. Never silently update fixtures to make a divergent port pass.
 
 ## Deployment
 
+The identity repair was installed on 2026-10-03 at 22:53 ICT in cTrader 5.9.154. Existing XAUUSD M5/H1 instances loaded and displayed eight-zone status and labels. All 44 tests pass. See [current deployment evidence](docs/DEPLOYMENT_2026-10-03.md) for package identity, rollback backup and closed-market verification limits. The following records describe earlier releases.
+
 The M1 scheduling change was installed on 2026-09-15 at 00:11 ICT. Both XAUUSD M5 and H1 instances automatically reloaded. See [M1 deployment evidence](docs/DEPLOYMENT_2026-09-15.md) for package hashes, rollback backup, and visual-verification limits. The evidence below describes the previous build.
 
-The final UI refresh was installed and visually verified on the existing XAUUSD M5 chart on 2026-09-13 at 00:14 ICT: eight transparent, right-aligned labels with no connector lines. Current instance settings were preserved (quality enabled, status at top, border 50%, fill 0%); these differ from the defaults. See [current deployment evidence](docs/DEPLOYMENT_2026-09-13.md) for exact package identity and backups.
+The final UI refresh was installed and visually verified on the existing XAUUSD M5 chart on 2026-09-13 at 00:14 ICT: eight transparent, right-aligned labels with no connector lines. Current instance settings were preserved (quality enabled, status at top, border 50%, fill 0%); these differ from the defaults. See [historical UI deployment evidence](docs/DEPLOYMENT_2026-09-13.md) for exact package identity and backups.
 
-All 41 automated tests pass. Release compilation, formatting verification and diff checks pass. Detector logic, promotion rules, retained history, AccessRights.None and pinned fixtures are unchanged. The market was closed; live tick/bar transitions and other chart timeframes remain unverified for this build.
+At the earlier UI release, all 41 automated tests passed. Release compilation, formatting verification and diff checks passed. Detector logic, promotion rules, retained history, AccessRights.None and pinned fixtures are unchanged. The market was closed; live tick/bar transitions and other chart timeframes remain unverified for this build.
 
 Install only from a verified Release build. Back up any existing target, copy the exact `.algo` to `~/cAlgo/Sources/Indicators/SnDDetector.algo`, compare SHA-256 hashes, then reload and verify the indicator in cTrader. Package identity, installation, chart load, and visual behavior are separate evidence levels.
 

@@ -13,7 +13,7 @@
 - Preserve closed-candle causality, timeframe roles, structural versus entry geometry, lifecycle/invalidation, provenance, and deterministic promotion semantics.
 - Do not add cTrader-specific chart behavior to the detector core. Keep market-data adaptation, pure detection, candidate promotion, and rendering separable and testable.
 - Port changes require parity fixtures covering both emitted zones and rejected candidates. Intentional divergences require an explicit documented decision.
-- Oracle files under `SnDDetector.Tests/Fixtures/Oracles/` are pinned to dashboard commit `0d5a2860cc4f04665b9dd87ad05edf18192a43b1`. Refresh them only as an explicit compatibility change; never regenerate them merely to make a failing port pass.
+- Original files under `SnDDetector.Tests/Fixtures/Oracles/` remain pinned to dashboard commit `0d5a2860cc4f04665b9dd87ad05edf18192a43b1` and must remain unchanged. Active `CorrectedOracles/` and `CorrectedIntegration/` fixtures explicitly adopt the 2026-10-03 structural/provenance identity repair, pinned by dashboard source hashes and original input hashes. Refresh only as an explicit compatibility change; never regenerate merely to make a failing port pass. Reuse existing inputs without restoring deleted dashboard archives.
 
 ## Project conventions
 
